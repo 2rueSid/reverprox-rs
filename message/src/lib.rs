@@ -56,7 +56,7 @@ pub const HEADER_LENGTH: usize = 39;
 /// Represents the type of the message transferred between server and client.
 /// It is used to determine how to decode the payload and how to route the logic.
 #[repr(u8)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MessageType {
     /// Used when establishing a new connection.
     Initial = 0x1,
@@ -200,7 +200,7 @@ impl Message {
 
 /// A payload structure that appears only in the [`MessageType::Initial`] message.
 /// It contains metadata required to associate a client with a target server to proxy.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct InitializationMessage {
     /// IPv4 address of the client
     pub client_ip: Ipv4Addr,
@@ -213,10 +213,17 @@ pub struct InitializationMessage {
 
     /// Local host on the client machine the server will proxy data to
     pub proxy_host: Ipv4Addr,
+
+    /// Subdomain requested by the client for routing
+    pub subdomain: String,
 }
 
 impl InitializationMessage {
-    pub fn new(addr: SocketAddr, proxy_addr: SocketAddr) -> io::Result<InitializationMessage> {
+    pub fn new(
+        addr: SocketAddr,
+        proxy_addr: SocketAddr,
+        subdomain: String,
+    ) -> io::Result<InitializationMessage> {
         if !addr.is_ipv4() || !proxy_addr.is_ipv4() {
             return Err(io::Error::new(
                 ErrorKind::Unsupported,
@@ -239,25 +246,31 @@ impl InitializationMessage {
             client_port: addr.port(),
             proxy_port: proxy_addr.port(),
             proxy_host: proxy_ipv4,
+            subdomain,
         })
     }
 
     pub fn encode(&self) -> Bytes {
-        let mut buffer = Vec::with_capacity(12);
+        let subdomain_bytes = self.subdomain.as_bytes();
+        let mut buffer = Vec::with_capacity(12 + 2 + subdomain_bytes.len());
 
         buffer.extend_from_slice(&self.client_port.to_be_bytes());
         buffer.extend_from_slice(&self.proxy_port.to_be_bytes());
         buffer.extend_from_slice(&self.client_ip.octets());
         buffer.extend_from_slice(&self.proxy_host.octets());
 
+        // Add subdomain length (2 bytes) and subdomain data
+        buffer.extend_from_slice(&(subdomain_bytes.len() as u16).to_be_bytes());
+        buffer.extend_from_slice(subdomain_bytes);
+
         Bytes::from(buffer)
     }
 
     pub fn decode(msg: &Bytes) -> io::Result<InitializationMessage> {
-        if msg.len() < 12 {
+        if msg.len() < 14 {
             return Err(io::Error::new(
                 ErrorKind::UnexpectedEof,
-                "Initial message is incorrect",
+                "Initial message is too short",
             ));
         }
 
@@ -267,11 +280,26 @@ impl InitializationMessage {
         let client_ip = Ipv4Addr::from_bits(u32::from_be_bytes(msg[4..8].try_into().unwrap()));
         let proxy_host = Ipv4Addr::from_bits(u32::from_be_bytes(msg[8..12].try_into().unwrap()));
 
+        // Read subdomain length and data
+        let subdomain_len = u16::from_be_bytes(msg[12..14].try_into().unwrap()) as usize;
+
+        if msg.len() < 14 + subdomain_len {
+            return Err(io::Error::new(
+                ErrorKind::UnexpectedEof,
+                "Initial message subdomain data is incomplete",
+            ));
+        }
+
+        let subdomain_bytes = &msg[14..14 + subdomain_len];
+        let subdomain = String::from_utf8(subdomain_bytes.to_vec())
+            .map_err(|_| io::Error::new(ErrorKind::InvalidData, "Invalid subdomain UTF-8"))?;
+
         Ok(InitializationMessage {
             client_ip,
             client_port,
             proxy_port,
             proxy_host,
+            subdomain,
         })
     }
 }

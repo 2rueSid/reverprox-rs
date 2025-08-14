@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use message::{InitializationMessage, Message, MessageType, msg_utils};
-use spdlog::{error, info, warn};
+use log::{error, info};
 use std::{
     error::Error,
     fs,
@@ -8,10 +8,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tokio::{
-    sync::{Mutex, TryLockError},
-    time::sleep,
-};
+use tokio::{sync::Mutex, time::sleep};
 
 use quinn::{ClientConfig, Endpoint, SendStream};
 use rustls::pki_types::CertificateDer;
@@ -51,6 +48,7 @@ async fn run_client(endpoint: &Endpoint, server_addr: SocketAddr) {
     let initialization_payload = InitializationMessage::new(
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 20000),
         SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 3000),
+        "test-example".to_string(),
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
 
