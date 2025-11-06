@@ -1,0 +1,27 @@
+[package]
+name = "reverprox"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+
+[[bin]]
+name = "reverprox"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.5.0", features = ["derive"] }
+tokio = { version = "1.44.2", features = ["full"] }
+anyhow = "1.0"
+uuid = { version = "1.16.0", features = ["v4"] }
+message = { package = "message", path = "../message" }
+shared = { package = "shared", path = "../shared" }
+quinn = "0.11.7"
+rustls = { version = "0.23.25", features = ["aws-lc-rs", "ring"] }
+bytes = "1.10.1"
+thiserror = "1.0"
+fastrand = "2.0"
+env_logger = "0.10"
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3.8"
